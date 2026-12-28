@@ -1,0 +1,61 @@
+/* --deye-scale and the --deye-<level> colours come from the module's config. */
+.magic-mirror-deye .deye {
+  /* As wide as the other modules in the same region, but never unreadable. */
+  width: 100%;
+  min-width: 8em;
+  font-size: calc(1rem * var(--deye-scale));
+  line-height: 1;
+}
+
+.magic-mirror-deye .deye.is-stale {
+  opacity: 0.4;
+}
+
+.magic-mirror-deye .is-normal {
+  --deye-color: var(--deye-normal);
+}
+
+.magic-mirror-deye .is-warning {
+  --deye-color: var(--deye-warning);
+}
+
+.magic-mirror-deye .is-critical {
+  --deye-color: var(--deye-critical);
+}
+
+.magic-mirror-deye .deye-battery {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.magic-mirror-deye .deye-battery-bar {
+  flex: 1;
+  box-sizing: border-box;
+  height: 1em;
+  padding: 2px;
+  border: 2px solid var(--color-text);
+  border-radius: 0.3em;
+}
+
+.magic-mirror-deye .deye-battery-fill {
+  height: 100%;
+  border-radius: 0.1em;
+  background: var(--deye-color);
+}
+
+.magic-mirror-deye .deye-battery-value {
+  color: var(--color-text-bright);
+  font-size: 1.5em;
+}
+
+.magic-mirror-deye .deye-voltage {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.27em;
+  font-size: 1.1em;
+}
+
+.magic-mirror-deye .deye-phase {
+  color: var(--deye-color);
+}
