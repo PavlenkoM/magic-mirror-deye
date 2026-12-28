@@ -1,3 +1,13 @@
+/* A single low row looks lost with the full gap between modules. */
+.module.magic-mirror-deye {
+  margin-bottom: calc(var(--gap-modules) * 0.4);
+}
+
+/* Bottom regions put the gap above each module, so pull the next one closer. */
+.region.bottom .module.magic-mirror-deye:not(:last-child) {
+  margin-bottom: calc(var(--gap-modules) * -0.6);
+}
+
 .magic-mirror-deye .deye-battery {
   --deye-color: #4cd964;
   display: flex;
