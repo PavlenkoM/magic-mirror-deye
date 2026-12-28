@@ -28,12 +28,12 @@ Module.register(DEYE_MODULE_NAME, {
 		// At or below these charge levels (%) the bar turns yellow / red.
 		warningLevel: 50,
 		criticalLevel: 20,
-		// Show the battery power, and the time left while discharging, whenever the
-		// power exceeds idlePower (W).
+		// Show the battery power and the time until it is full or empty, whenever
+		// the power exceeds idlePower (W).
 		showPower: true,
 		idlePower: 150,
 		// Battery capacity (kWh) and the charge (%) at which the inverter stops
-		// using the battery, for the time left. null: as set in the inverter.
+		// using the battery, for that time. null: as set in the inverter.
 		batteryCapacity: null,
 		minCharge: null,
 		// Show a message for gridAlertTime seconds when the grid goes off or
@@ -63,7 +63,8 @@ Module.register(DEYE_MODULE_NAME, {
 	voltages: null,
 	power: null,
 	settings: null,
-	dischargeSamples: [],
+	// Recent power readings since the battery entered its current state.
+	powerSamples: [],
 	// null until the first reading
 	isGridOn: null,
 	hasFailed: false,
@@ -114,15 +115,15 @@ Module.register(DEYE_MODULE_NAME, {
 			return;
 		}
 		if (notification === 'DEYE_READINGS') {
+			const previousState = this.getBatteryState();
 			this.soc = payload.soc;
 			this.power = payload.power;
 			this.voltages = payload.voltages;
 			this.settings = payload.settings;
 			this.updatedAt = Date.now();
 			this.hasFailed = false;
-			this.dischargeSamples = this.getBatteryState() === 'discharging'
-				? [...this.dischargeSamples, this.power].slice(-DEYE_POWER_SAMPLES)
-				: [];
+			const earlierSamples = this.getBatteryState() === previousState ? this.powerSamples : [];
+			this.powerSamples = [...earlierSamples, this.power].slice(-DEYE_POWER_SAMPLES);
 			this.checkGrid();
 			this.updateDom();
 		} else if (notification === 'DEYE_ERROR') {
@@ -158,16 +159,18 @@ Module.register(DEYE_MODULE_NAME, {
 		return this.power > 0 ? 'discharging' : 'charging';
 	},
 
-	// Hours until the inverter stops using the battery at the recent average
-	// power; null if not discharging or the capacity is unknown.
+	// Hours at the recent average power until the battery is full, or until the
+	// inverter stops using it; null if idle, already there, or unknown capacity.
 	getHoursLeft: function() {
+		const state = this.getBatteryState();
 		const capacity = this.config.batteryCapacity ?? this.settings?.capacity;
 		const minCharge = this.config.minCharge ?? this.settings?.minCharge ?? 0;
-		if (!capacity || !this.dischargeSamples.length) {
+		const percentLeft = state === 'charging' ? 100 - this.soc : this.soc - minCharge;
+		if (state === 'idle' || !capacity || percentLeft <= 0) {
 			return null;
 		}
-		const power = this.dischargeSamples.reduce((sum, sample) => sum + sample, 0) / this.dischargeSamples.length;
-		return Math.max(this.soc - minCharge, 0) / 100 * capacity * 1000 / power;
+		const power = this.powerSamples.reduce((sum, sample) => sum + sample, 0) / this.powerSamples.length;
+		return percentLeft / 100 * capacity * 1000 / Math.abs(power);
 	},
 
 	formatNumber: function(value, digits) {

@@ -77,10 +77,21 @@ test('the time left counts down to the minimum charge at the average power', () 
 	assert.equal(instance.getHoursLeft(), 8); // 50% of 16 kWh at 1 kW
 	receive(instance, { power: 3000 });
 	assert.equal(instance.getHoursLeft(), 4);
-	receive(instance, { power: -2000 });
-	assert.equal(instance.getHoursLeft(), null);
 	receive(instance, { power: 1000, soc: 5 });
-	assert.equal(instance.getHoursLeft(), 0);
+	assert.equal(instance.getHoursLeft(), null);
+});
+
+test('while charging, the time counts up to a full battery', () => {
+	const instance = makeInstance();
+	receive(instance, { power: 3000 });
+	receive(instance, { power: -1000 }); // the discharge readings no longer count
+	assert.equal(instance.getHoursLeft(), 6.4); // 40% of 16 kWh at 1 kW
+	receive(instance, { power: -3000 });
+	assert.equal(instance.getHoursLeft(), 3.2);
+	receive(instance, { power: -300, soc: 100 });
+	assert.equal(instance.getHoursLeft(), null);
+	receive(instance, { power: 0 });
+	assert.equal(instance.getHoursLeft(), null);
 });
 
 test('configured capacity and minimum charge win over the inverter', () => {

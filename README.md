@@ -1,6 +1,6 @@
 # magic-mirror-deye
 
-A [MagicMirror²](https://magicmirror.builders/) module for Deye hybrid inverters. It shows the battery charge and the grid voltage of every phase in two low rows, plus the battery power and the time left while the battery is in use. It also tells you when the grid goes off or comes back.
+A [MagicMirror²](https://magicmirror.builders/) module for Deye hybrid inverters. It shows the battery charge and the grid voltage of every phase in two low rows, plus the battery power and the time until it is full or empty while the battery is in use. It also tells you when the grid goes off or comes back.
 
 <img width="640" alt="The module in three states: idle, charging, and discharging during an outage" src="docs/screenshot.png">
 
@@ -73,8 +73,8 @@ To update the module later, run `git pull` in its folder and restart MagicMirror
 | `warningLevel` | `50` | The bar is yellow at this charge (%) and below |
 | `criticalLevel` | `20` | The bar is red at this charge (%) and below |
 
-### Battery power and time left
-While the battery is charging or discharging, a row with an arrow and the power appears. While it is discharging, the row also shows roughly how long the battery will last at the average power of the last five readings.
+### Battery power and time
+While the battery is charging (arrow up) or discharging (arrow down), a row with the power and an approximate time appears: until the battery is full, or until the inverter stops using it. The time is based on the average power of the last five readings. Charging slows down near the end, so the last percent take longer than shown.
 
 | Option | Default | Description |
 | --- | --- | --- |
