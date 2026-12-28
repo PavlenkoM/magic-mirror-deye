@@ -1,8 +1,8 @@
 # magic-mirror-deye
 
-A [MagicMirror²](https://magicmirror.builders/) module for Deye hybrid inverters. It shows the battery charge and the grid voltage of every phase in two low rows.
+A [MagicMirror²](https://magicmirror.builders/) module for Deye hybrid inverters. It shows the battery charge and the grid voltage of every phase in two low rows, plus the battery power and the time until it is full or empty while the battery is in use. It also tells you when the grid goes off or comes back.
 
-<img width="640" alt="The module in three states: normal, low battery with a missing phase, and critically low battery" src="docs/screenshot.png">
+<img width="640" alt="The module in three states: idle, charging, and discharging during an outage" src="docs/screenshot.png">
 
 - **Local:** the data comes straight from the inverter's data logger over your home network. No cloud, account or API key.
 - **Read-only:** the module never writes anything to the inverter.
@@ -20,6 +20,8 @@ A [MagicMirror²](https://magicmirror.builders/) module for Deye hybrid inverter
 | Single-phase | Should work, not tested |
 | Other types | Only the battery charge, with `socRegister` set by hand |
 
+The "power is out" and "power is back" messages need MagicMirror's built-in [alert](https://docs.magicmirror.builders/modules/alert.html) module, which the sample config includes.
+
 ## Installation
 1. Clone the module into MagicMirror's `modules` folder:
 
@@ -36,7 +38,7 @@ A [MagicMirror²](https://magicmirror.builders/) module for Deye hybrid inverter
    node check.js 192.168.1.50
    ```
 
-   It prints the charge and the voltages. Compare them with the inverter's own screen. If it fails, see [Troubleshooting](#troubleshooting).
+   It prints the charge, the battery power and capacity, and the voltages. Compare them with the inverter's own screen. If it fails, see [Troubleshooting](#troubleshooting).
 4. Add the module to the `modules` array in `config/config.js` and restart MagicMirror:
 
    ```javascript
@@ -70,6 +72,27 @@ To update the module later, run `git pull` in its folder and restart MagicMirror
 | --- | --- | --- |
 | `warningLevel` | `50` | The bar is yellow at this charge (%) and below |
 | `criticalLevel` | `20` | The bar is red at this charge (%) and below |
+
+### Battery power and time
+While the battery is charging (arrow up) or discharging (arrow down), a row with the power and an approximate time appears: until the battery is full, or until the inverter stops using it. The time is based on the average power of the last five readings. Charging slows down near the end, so the last percent take longer than shown.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `showPower` | `true` | Show this row |
+| `idlePower` | `150` | Hide the row while the power (W) is not above this; inverters draw a little all the time |
+| `batteryCapacity` | from the inverter | Capacity in kWh. The inverter stores it in Ah, which is converted for 51.2 V batteries. Set it for a high-voltage battery, or if `check.js` prints a wrong value |
+| `minCharge` | from the inverter | Charge (%) at which the inverter stops using the battery |
+
+### Grid messages
+
+<img width="228" alt="The message: Power is out, Battery 87%" src="docs/grid-alert.png">
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `gridAlerts` | `true` | Show a message when all phases go off, and when the grid is back |
+| `gridAlertTime` | `15` | Seconds the message stays on the screen |
+
+The module notices a change at its next read, so with the default `updateInterval` a message can be up to a minute late. The mirror, the router and the data logger must stay powered during an outage.
 
 ### Grid voltage
 
@@ -130,10 +153,10 @@ Add the module once per inverter, each with its own `host`. Inverters behind one
 ## How it works
 MagicMirror's server side connects to the logger and sends Modbus "read holding registers" requests wrapped in the [Solarman V5 protocol](https://pysolarmanv5.readthedocs.io/en/stable/solarmanv5_protocol.html). The logger's serial number comes from its reply to a first request with serial 0. Register 0 holds the inverter type, which decides where the readings are:
 
-| Inverter type (register 0) | Battery charge | Grid voltage |
-| --- | --- | --- |
-| `3`, single-phase | 184 | 150 |
-| `5` and `6`, three-phase | 588 | 598–600 |
+| Inverter type (register 0) | Charge | Power | Capacity | Minimum charge | Grid voltage |
+| --- | --- | --- | --- | --- | --- |
+| `3`, single-phase | 184 | 190 | 204 | 217 | 150 |
+| `5` and `6`, three-phase | 588 | 590 | 102 | 115 | 598–600 |
 
 ## Development
 `npm test` runs the tests. They need neither MagicMirror nor an inverter.

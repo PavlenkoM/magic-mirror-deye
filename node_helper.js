@@ -16,7 +16,7 @@ const TIMEOUT = 8 * 1000;
 module.exports = NodeHelper.create({
 	// inverter key -> promise of the running read, shared by simultaneous requests
 	pending: null,
-	// inverter key -> { serial, deviceType } found on the last successful read
+	// inverter key -> { serial, deviceType, settings } found on the last successful read
 	detected: null,
 	// "host:port" -> promise settled when the logger is free: loggers cope badly
 	// with parallel connections, also when several inverters share one.
@@ -37,8 +37,8 @@ module.exports = NodeHelper.create({
 			if (!this.isConfigured(payload)) {
 				throw new Error('these connection options are not in config.js');
 			}
-			const { soc, voltages } = await this.getReadings(payload);
-			this.sendSocketNotification('DEYE_READINGS', { identifier, soc, voltages });
+			const readings = await this.getReadings(payload);
+			this.sendSocketNotification('DEYE_READINGS', { identifier, ...readings });
 		} catch (e) {
 			Log.error(`${MODULE_NAME}: reading ${host}:${port} failed: ${e.message}`);
 			this.sendSocketNotification('DEYE_ERROR', { identifier });
@@ -67,17 +67,18 @@ module.exports = NodeHelper.create({
 			const known = this.detected.get(key) || {};
 			// Forget it until this read succeeds: the logger may have been replaced.
 			this.detected.delete(key);
-			const { soc, voltages, serial, deviceType } = await this.readInverter({
+			const { soc, power, voltages, settings, serial, deviceType } = await this.readInverter({
 				host,
 				port,
 				unitId,
 				serial: Number(loggerSerial) || known.serial,
 				deviceType: known.deviceType,
+				settings: known.settings,
 				socRegister,
 				timeout: TIMEOUT,
 			});
-			this.detected.set(key, { serial, deviceType });
-			return { soc, voltages };
+			this.detected.set(key, { serial, deviceType, settings });
+			return { soc, power, voltages, settings };
 		};
 		const read = (this.queues.get(logger) || Promise.resolve())
 			.then(readNow)

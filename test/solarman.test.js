@@ -29,25 +29,41 @@ test('a Modbus exception is reported', () => {
 });
 
 test('detects the serial and a three-phase inverter', async t => {
-	const logger = await startFakeLogger({ 0: 5, 184: 377, 588: 87, 598: 2397, 599: 2343, 600: 0 });
+	const logger = await startFakeLogger({
+		0: 5, 102: 314, 115: 10, 184: 377, 588: 87, 590: 65536 - 1250, 598: 2397, 599: 2343, 600: 0,
+	});
 	t.after(logger.close);
 	assert.deepEqual(await read(logger), {
-		soc: 87, voltages: [239.7, 234.3, 0], serial: logger.serial, deviceType: 5,
+		soc: 87,
+		power: -1250,
+		voltages: [239.7, 234.3, 0],
+		settings: { capacity: 314 * 51.2 / 1000, minCharge: 10 },
+		serial: logger.serial,
+		deviceType: 5,
 	});
 });
 
 test('detects a single-phase inverter', async t => {
-	const logger = await startFakeLogger({ 0: 3, 150: 2301, 184: 42 });
+	const logger = await startFakeLogger({ 0: 3, 150: 2301, 184: 42, 190: 800, 204: 100, 217: 20 });
 	t.after(logger.close);
-	const { soc, voltages } = await read(logger);
-	assert.deepEqual({ soc, voltages }, { soc: 42, voltages: [230.1] });
+	const { soc, power, voltages, settings } = await read(logger);
+	assert.deepEqual({ soc, power, voltages, settings }, {
+		soc: 42, power: 800, voltages: [230.1], settings: { capacity: 5.12, minCharge: 20 },
+	});
 });
 
-test('a known serial and inverter type are not detected again', async t => {
+test('a high-voltage inverter reports power in tens of watts and no capacity', async t => {
+	const logger = await startFakeLogger({ 0: 6, 102: 100, 115: 15, 588: 50, 590: 120 });
+	t.after(logger.close);
+	const { power, settings } = await read(logger);
+	assert.deepEqual({ power, settings }, { power: 1200, settings: { capacity: null, minCharge: 15 } });
+});
+
+test('known serial, inverter type and settings are not detected again', async t => {
 	const logger = await startFakeLogger({ 588: 10 });
 	t.after(logger.close);
-	await read(logger, { serial: logger.serial, deviceType: 5 });
-	assert.deepEqual(logger.requested, [588, 598]);
+	await read(logger, { serial: logger.serial, deviceType: 5, settings: {} });
+	assert.deepEqual(logger.requested, [588, 590, 598]);
 });
 
 test('an unknown inverter type and an impossible charge are errors', async t => {

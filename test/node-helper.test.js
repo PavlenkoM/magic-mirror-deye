@@ -15,7 +15,8 @@ function makeHelper(readInverter) {
 }
 
 const payload = { identifier: 'm1', host: '10.0.0.5', port: 8899, unitId: 1, loggerSerial: null, socRegister: null };
-const result = { soc: 80, voltages: [230], serial: 7, deviceType: 3 };
+const readings = { soc: 80, power: 500, voltages: [230], settings: { capacity: 5, minCharge: 10 } };
+const result = { ...readings, serial: 7, deviceType: 3 };
 
 test('only the connection options from config.js are accepted', async t => {
 	global.config = { modules: [{ module: 'clock' }, { module: 'magic-mirror-deye', config: { host: '10.0.0.5' } }] };
@@ -33,7 +34,7 @@ test('only the connection options from config.js are accepted', async t => {
 		['DEYE_ERROR', { identifier: 'm1' }],
 		['DEYE_ERROR', { identifier: 'm1' }],
 		['DEYE_ERROR', { identifier: 'm1' }],
-		['DEYE_READINGS', { identifier: 'm1', soc: 80, voltages: [230] }],
+		['DEYE_READINGS', { identifier: 'm1', ...readings }],
 	]);
 });
 
@@ -65,8 +66,8 @@ test('two inverters behind one logger are read separately, one at a time', async
 		active--;
 		return { ...result, soc: unitId * 10 };
 	});
-	const readings = await Promise.all([1, 2, 1].map(unitId => helper.getReadings({ ...payload, unitId })));
-	assert.deepEqual(readings.map(({ soc }) => soc), [10, 20, 10]);
+	const results = await Promise.all([1, 2, 1].map(unitId => helper.getReadings({ ...payload, unitId })));
+	assert.deepEqual(results.map(({ soc }) => soc), [10, 20, 10]);
 	assert.equal(calls, 2);
 });
 

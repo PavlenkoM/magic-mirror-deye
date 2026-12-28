@@ -2,5 +2,11 @@
 	"loading": "Deye…",
 	"no_connection": "Deye: no connection",
 	"no_host": "Deye: set host",
-	"volt": "V"
+	"volt": "V",
+	"kilowatt": "{value} kW",
+	"hours": "{value} h",
+	"minutes": "{value} min",
+	"grid_off": "Power is out",
+	"grid_on": "Power is back",
+	"battery": "Battery {soc}%"
 }
