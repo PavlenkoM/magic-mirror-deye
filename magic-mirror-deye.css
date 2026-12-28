@@ -55,10 +55,15 @@
   font-size: 1.1rem;
 }
 
-.magic-mirror-deye .deye-phase {
-  color: var(--color-text-bright);
+.magic-mirror-deye .deye-phase.is-normal {
+  color: #4cd964;
 }
 
-.magic-mirror-deye .deye-phase.is-abnormal {
+.magic-mirror-deye .deye-phase.is-warning {
+  color: #ffc107;
+}
+
+/* Lighter than the red of the bar, to stay readable as small text. */
+.magic-mirror-deye .deye-phase.is-critical {
   color: #ff5a4f;
 }

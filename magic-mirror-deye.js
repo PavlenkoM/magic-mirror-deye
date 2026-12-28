@@ -15,11 +15,13 @@ Module.register(DEYE_MODULE_NAME, {
 		// At or below these charge levels (%) the bar turns yellow / red.
 		warningLevel: 50,
 		criticalLevel: 20,
-		// Show the grid voltage of every phase under the bar. Values outside
-		// minVoltage..maxVoltage (V) are highlighted.
+		// Show the grid voltage of every phase under the bar: red outside
+		// minVoltage..maxVoltage (V), yellow within voltageMargin of either
+		// limit, green otherwise.
 		showVoltage: true,
 		minVoltage: 207,
 		maxVoltage: 253,
+		voltageMargin: 11,
 		// Minutes without fresh data after which the module is dimmed. 0 turns it off.
 		staleAfter: 5,
 		// Detected automatically; set them only if the detection fails.
@@ -149,8 +151,14 @@ Module.register(DEYE_MODULE_NAME, {
 		return row;
 	},
 
-	isVoltageNormal: function(voltage) {
-		return voltage >= this.config.minVoltage && voltage <= this.config.maxVoltage;
+	getVoltageLevel: function(voltage) {
+		const { minVoltage, maxVoltage, voltageMargin } = this.config;
+		// Volts left to the nearest limit; negative outside the range.
+		const reserve = Math.min(voltage - minVoltage, maxVoltage - voltage);
+		if (reserve < 0) {
+			return 'critical';
+		}
+		return reserve < voltageMargin ? 'warning' : 'normal';
 	},
 
 	getVoltageRow: function() {
@@ -158,7 +166,7 @@ Module.register(DEYE_MODULE_NAME, {
 		row.className = 'deye-voltage';
 		for (const voltage of this.voltages) {
 			const value = document.createElement('span');
-			value.className = this.isVoltageNormal(voltage) ? 'deye-phase' : 'deye-phase is-abnormal';
+			value.className = `deye-phase is-${this.getVoltageLevel(voltage)}`;
 			value.textContent = Math.round(voltage);
 			row.appendChild(value);
 		}

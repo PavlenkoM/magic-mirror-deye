@@ -29,7 +29,8 @@ Reserve the logger's IP address in your router, so that it does not change.
 | `warningLevel` | `50` | The bar is yellow at this charge (%) and below |
 | `criticalLevel` | `20` | The bar is red at this charge (%) and below |
 | `showVoltage` | `true` | Show the grid voltage of every phase |
-| `minVoltage`, `maxVoltage` | `207`, `253` | Voltages outside this range (V) are highlighted in red, including `0` during an outage |
+| `minVoltage`, `maxVoltage` | `207`, `253` | Voltages outside this range (V) are red, including `0` during an outage |
+| `voltageMargin` | `11` | Voltages closer than this (V) to either limit are yellow, the rest are green |
 | `staleAfter` | `5` | Minutes without fresh data after which the module is dimmed; `0` turns it off |
 | `port` | `8899` | TCP port of the data logger |
 | `loggerSerial` | detected | Serial number of the data logger |

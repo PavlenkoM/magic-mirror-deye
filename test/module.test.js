@@ -41,8 +41,9 @@ test('answers for another instance are ignored', () => {
 	assert.equal(instance.soc, null);
 });
 
-test('a missing or unsafe grid voltage is highlighted', () => {
+test('the voltage colour follows the distance to the limits', () => {
 	const instance = makeInstance();
-	assert.deepEqual([0, 206.9, 207, 230, 253, 253.1].map(v => instance.isVoltageNormal(v)),
-		[false, false, true, true, true, false]);
+	assert.deepEqual([0, 206.9, 207, 217.9, 218, 230, 242, 242.1, 253, 253.1].map(v => instance.getVoltageLevel(v)), [
+		'critical', 'critical', 'warning', 'warning', 'normal', 'normal', 'normal', 'warning', 'warning', 'critical',
+	]);
 });
