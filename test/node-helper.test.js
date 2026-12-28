@@ -28,6 +28,7 @@ test('only the connection options from config.js are accepted', async t => {
 	await helper.socketNotificationReceived('DEYE_GET_READINGS', { ...payload, port: 22 });
 	await helper.socketNotificationReceived('DEYE_GET_READINGS', { ...payload, unitId: 2 });
 	await helper.socketNotificationReceived('DEYE_GET_READINGS', payload);
+	await helper.socketNotificationReceived('DEYE_GET_READINGS', null);
 
 	assert.deepEqual(hosts, ['10.0.0.5']);
 	assert.deepEqual(helper.sent, [
@@ -35,6 +36,7 @@ test('only the connection options from config.js are accepted', async t => {
 		['DEYE_ERROR', { identifier: 'm1' }],
 		['DEYE_ERROR', { identifier: 'm1' }],
 		['DEYE_READINGS', { identifier: 'm1', ...readings }],
+		['DEYE_ERROR', { identifier: undefined }],
 	]);
 });
 

@@ -32,11 +32,14 @@ module.exports = NodeHelper.create({
 		if (notification !== 'DEYE_GET_READINGS') {
 			return;
 		}
-		const { identifier, host, port } = payload;
+		const { identifier, host, port } = payload || {};
+		if (!this.isConfigured(payload)) {
+			// The values are not logged: they can be anything a page client sends.
+			Log.error(`${MODULE_NAME}: refused connection options that are not in config.js`);
+			this.sendSocketNotification('DEYE_ERROR', { identifier });
+			return;
+		}
 		try {
-			if (!this.isConfigured(payload)) {
-				throw new Error('these connection options are not in config.js');
-			}
 			const readings = await this.getReadings(payload);
 			this.sendSocketNotification('DEYE_READINGS', { identifier, ...readings });
 		} catch (e) {
@@ -52,7 +55,7 @@ module.exports = NodeHelper.create({
 		return (global.config?.modules || []).some(({ module, config }) => {
 			const expected = { ...CONNECTION_DEFAULTS, ...config };
 			return module === MODULE_NAME
-				&& Object.keys(CONNECTION_DEFAULTS).every(option => payload[option] === expected[option]);
+				&& Object.keys(CONNECTION_DEFAULTS).every(option => payload?.[option] === expected[option]);
 		});
 	},
 

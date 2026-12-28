@@ -130,3 +130,15 @@ test('grid alerts can be turned off', () => {
 	receive(instance, { voltages: [0, 0, 0] });
 	assert.deepEqual(instance.notifications, []);
 });
+
+test('the module is dimmed also when the server stops answering', () => {
+	let renders = 0;
+	const instance = Object.assign(makeInstance({ host: '10.0.0.5' }), { sendSocketNotification() {}, updateDom() { renders++; } });
+	instance.requestReadings(); // nothing to dim yet
+	receive(instance, {});
+	instance.requestReadings();
+	assert.equal(renders, 1);
+	instance.updatedAt -= 10 * 60000;
+	instance.requestReadings();
+	assert.equal(renders, 2);
+});

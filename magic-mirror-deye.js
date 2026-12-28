@@ -108,6 +108,10 @@ Module.register(DEYE_MODULE_NAME, {
 		this.sendSocketNotification('DEYE_GET_READINGS', {
 			identifier: this.identifier, host, port, loggerSerial, socRegister, unitId,
 		});
+		// Dims the module even if the server never answers.
+		if (this.soc !== null && this.isStale()) {
+			this.updateDom();
+		}
 	},
 
 	socketNotificationReceived: function(notification, payload) {
