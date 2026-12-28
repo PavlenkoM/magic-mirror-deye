@@ -28,7 +28,7 @@ test('the colour level follows the charge', () => {
 
 test('a failure keeps the last charge, which goes stale with time', () => {
 	const instance = makeInstance();
-	instance.socketNotificationReceived('DEYE_BATTERY', { identifier: 'module_1', soc: 80 });
+	instance.socketNotificationReceived('DEYE_READINGS', { identifier: 'module_1', soc: 80 });
 	instance.socketNotificationReceived('DEYE_ERROR', { identifier: 'module_1' });
 	assert.equal(instance.soc, 80);
 	assert.equal(instance.isStale(instance.updatedAt + 60000), false);
@@ -37,6 +37,12 @@ test('a failure keeps the last charge, which goes stale with time', () => {
 
 test('answers for another instance are ignored', () => {
 	const instance = makeInstance();
-	instance.socketNotificationReceived('DEYE_BATTERY', { identifier: 'module_2', soc: 80 });
+	instance.socketNotificationReceived('DEYE_READINGS', { identifier: 'module_2', soc: 80 });
 	assert.equal(instance.soc, null);
+});
+
+test('a missing or unsafe grid voltage is highlighted', () => {
+	const instance = makeInstance();
+	assert.deepEqual([0, 206.9, 207, 230, 253, 253.1].map(v => instance.isVoltageNormal(v)),
+		[false, false, true, true, true, false]);
 });

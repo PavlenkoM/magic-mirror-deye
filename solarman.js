@@ -16,11 +16,13 @@ const RESPONSE_PREFIX_LENGTH = 14; // the same in a response payload
 const MODBUS_READ = 0x03;
 
 const DEVICE_TYPE_REGISTER = 0;
-// Device type (register 0) -> register holding the battery charge, in percent.
-const SOC_REGISTER_BY_DEVICE_TYPE = {
-	0x0003: 184, // single-phase hybrid
-	0x0005: 588, // three-phase low-voltage hybrid
-	0x0006: 588, // three-phase high-voltage hybrid
+const THREE_PHASE = { soc: 588, voltage: 598, phases: 3 };
+// Device type (register 0) -> where its readings are: the battery charge (%)
+// and the first of the consecutive grid phase voltages (0.1 V).
+const REGISTERS_BY_DEVICE_TYPE = {
+	0x0003: { soc: 184, voltage: 150, phases: 1 }, // single-phase hybrid
+	0x0005: THREE_PHASE, // three-phase low-voltage hybrid
+	0x0006: THREE_PHASE, // three-phase high-voltage hybrid
 };
 
 function crc16(bytes) {
@@ -160,14 +162,16 @@ function connect(host, port, timeout) {
 	});
 }
 
-// Resolves to { soc, serial, socRegister }. Pass the last two back on the next
-// call to skip detecting them again.
-async function readBattery({ host, port, serial, unitId, socRegister, timeout }) {
+// Resolves to { soc, voltages, serial, deviceType }; voltages (V, one per phase)
+// is null if the inverter type is unknown. Pass serial and deviceType back on
+// the next call to skip detecting them again.
+async function readInverter({ host, port, serial, unitId, deviceType, socRegister, timeout }) {
 	const socket = await connect(host, port, timeout);
 	let sequence = 0;
-	const request = (register, withSerial) => exchange(socket, buildReadRequest({
-		serial: withSerial, sequence: ++sequence, unitId, register, count: 1,
+	const request = (register, withSerial, count = 1) => exchange(socket, buildReadRequest({
+		serial: withSerial, sequence: ++sequence, unitId, register, count,
 	}), timeout);
+	const read = async (register, count) => parseRegisters(await request(register, serial, count), count);
 
 	try {
 		if (!serial) {
@@ -175,21 +179,25 @@ async function readBattery({ host, port, serial, unitId, socRegister, timeout })
 			// carries the logger's real serial in its header.
 			serial = (await request(DEVICE_TYPE_REGISTER, 0)).readUInt32LE(7);
 		}
-		if (!socRegister) {
-			const [deviceType] = parseRegisters(await request(DEVICE_TYPE_REGISTER, serial), 1);
-			socRegister = SOC_REGISTER_BY_DEVICE_TYPE[deviceType];
-			if (!socRegister) {
-				throw new Error(`Unknown inverter type ${deviceType}: set socRegister in the config`);
-			}
+		if (deviceType === undefined) {
+			[deviceType] = await read(DEVICE_TYPE_REGISTER, 1);
 		}
-		const [soc] = parseRegisters(await request(socRegister, serial), 1);
+		const registers = REGISTERS_BY_DEVICE_TYPE[deviceType];
+		const chargeRegister = socRegister || registers?.soc;
+		if (!chargeRegister) {
+			throw new Error(`Unknown inverter type ${deviceType}: set socRegister in the config`);
+		}
+		const [soc] = await read(chargeRegister, 1);
 		if (soc > 100) {
-			throw new Error(`Register ${socRegister} holds ${soc}, which is not a battery charge`);
+			throw new Error(`Register ${chargeRegister} holds ${soc}, which is not a battery charge`);
 		}
-		return { soc, serial, socRegister };
+		const voltages = registers
+			? (await read(registers.voltage, registers.phases)).map(value => value / 10)
+			: null;
+		return { soc, voltages, serial, deviceType };
 	} finally {
 		socket.destroy();
 	}
 }
 
-module.exports = { buildReadRequest, takeFrame, parseRegisters, readBattery, crc16, checksum };
+module.exports = { buildReadRequest, takeFrame, parseRegisters, readInverter, crc16, checksum };

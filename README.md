@@ -1,6 +1,6 @@
 # magic-mirror-deye
 
-A [MagicMirror²](https://magicmirror.builders/) module that shows the battery charge of a Deye hybrid inverter: a progress bar and the percentage in one low row.
+A [MagicMirror²](https://magicmirror.builders/) module that shows a Deye hybrid inverter in two low rows: the battery charge (a progress bar and the percentage) and the grid voltage of every phase.
 
 The data is read straight from the inverter's data logger (the Wi-Fi/LAN stick) over the local network, without the Solarman or Deye cloud. The module only reads; it never writes anything to the inverter.
 
@@ -28,6 +28,8 @@ Reserve the logger's IP address in your router, so that it does not change.
 | `updateInterval` | `60` | Seconds between reads (10 at least) |
 | `warningLevel` | `50` | The bar is yellow at this charge (%) and below |
 | `criticalLevel` | `20` | The bar is red at this charge (%) and below |
+| `showVoltage` | `true` | Show the grid voltage of every phase |
+| `minVoltage`, `maxVoltage` | `207`, `253` | Voltages outside this range (V) are highlighted in red, including `0` during an outage |
 | `staleAfter` | `5` | Minutes without fresh data after which the module is dimmed; `0` turns it off |
 | `port` | `8899` | TCP port of the data logger |
 | `loggerSerial` | detected | Serial number of the data logger |

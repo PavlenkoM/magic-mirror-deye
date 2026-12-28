@@ -1,57 +1,64 @@
-/* A single low row looks lost with the full gap between modules. */
-.module.magic-mirror-deye {
-  margin-bottom: calc(var(--gap-modules) * 0.4);
-}
-
-/* Bottom regions put the gap above each module, so pull the next one closer. */
-.region.bottom .module.magic-mirror-deye:not(:last-child) {
-  margin-bottom: calc(var(--gap-modules) * -0.6);
-}
-
-.magic-mirror-deye .deye-battery {
+.magic-mirror-deye .deye {
   --deye-color: #4cd964;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
   /* As wide as the other modules in the same region, but never unreadable. */
   width: 100%;
-  min-width: 3.5rem;
-  font-size: 0.75rem;
+  min-width: 8rem;
   line-height: 1;
 }
 
-.magic-mirror-deye .deye-battery.is-warning {
+.magic-mirror-deye .deye.is-warning {
   --deye-color: #ffc107;
 }
 
-.magic-mirror-deye .deye-battery.is-critical {
+.magic-mirror-deye .deye.is-critical {
   --deye-color: #e62117;
 }
 
-.magic-mirror-deye .deye-battery.is-stale {
+.magic-mirror-deye .deye.is-stale {
   opacity: 0.4;
 }
 
-.magic-mirror-deye .deye-battery.is-empty {
-  display: block;
-  font-size: 0.6rem;
+.magic-mirror-deye .deye.is-empty {
+  font-size: 1rem;
+}
+
+.magic-mirror-deye .deye-battery {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.5rem;
 }
 
 .magic-mirror-deye .deye-battery-bar {
   flex: 1;
   box-sizing: border-box;
-  height: 0.5rem;
-  padding: 1px;
-  border: 1px solid var(--color-text);
-  border-radius: 0.15rem;
+  height: 1rem;
+  padding: 2px;
+  border: 2px solid var(--color-text);
+  border-radius: 0.3rem;
 }
 
 .magic-mirror-deye .deye-battery-fill {
   height: 100%;
-  border-radius: 0.05rem;
+  border-radius: 0.1rem;
   background: var(--deye-color);
 }
 
 .magic-mirror-deye .deye-battery-value {
   color: var(--color-text-bright);
+}
+
+.magic-mirror-deye .deye-voltage {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.3rem;
+  font-size: 1.1rem;
+}
+
+.magic-mirror-deye .deye-phase {
+  color: var(--color-text-bright);
+}
+
+.magic-mirror-deye .deye-phase.is-abnormal {
+  color: #ff5a4f;
 }

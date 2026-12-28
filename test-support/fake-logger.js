@@ -19,9 +19,11 @@ function responseFrame(request, body, code = 0x1510) {
 	return frame;
 }
 
-function modbusBody(value) {
-	const body = Buffer.from([1, 3, 2, value >> 8, value & 0xff, 0, 0]);
-	body.writeUInt16LE(crc16(body.subarray(0, 5)), 5);
+function modbusBody(values) {
+	const body = Buffer.alloc(3 + values.length * 2 + 2);
+	body.set([1, 3, values.length * 2]);
+	values.forEach((value, i) => body.writeUInt16BE(value, 3 + i * 2));
+	body.writeUInt16LE(crc16(body.subarray(0, -2)), body.length - 2);
 	return body;
 }
 
@@ -39,7 +41,9 @@ module.exports = async function startFakeLogger(registers) {
 				answer = responseFrame(request, Buffer.from([6, 0]));
 			} else {
 				requested.push(register);
-				answer = responseFrame(request, modbusBody(registers[register]));
+				answer = responseFrame(request, modbusBody(
+					Array.from({ length: request.readUInt16BE(30) }, (_, i) => registers[register + i] || 0)
+				));
 			}
 			socket.write(Buffer.concat([responseFrame(request, Buffer.from([0]), 0x4710), answer.subarray(0, 9)]));
 			setTimeout(() => socket.write(answer.subarray(9)), 10);

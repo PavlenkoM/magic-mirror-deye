@@ -15,6 +15,11 @@ Module.register(DEYE_MODULE_NAME, {
 		// At or below these charge levels (%) the bar turns yellow / red.
 		warningLevel: 50,
 		criticalLevel: 20,
+		// Show the grid voltage of every phase under the bar. Values outside
+		// minVoltage..maxVoltage (V) are highlighted.
+		showVoltage: true,
+		minVoltage: 207,
+		maxVoltage: 253,
 		// Minutes without fresh data after which the module is dimmed. 0 turns it off.
 		staleAfter: 5,
 		// Detected automatically; set them only if the detection fails.
@@ -24,6 +29,7 @@ Module.register(DEYE_MODULE_NAME, {
 	},
 
 	soc: null,
+	voltages: null,
 	hasFailed: false,
 	updatedAt: 0,
 	requestTimer: null,
@@ -46,8 +52,8 @@ Module.register(DEYE_MODULE_NAME, {
 			Log.error(`${DEYE_MODULE_NAME}: set host to the IP address of the data logger`);
 			return;
 		}
-		this.requestBattery();
-		this.requestTimer = setInterval(() => this.requestBattery(), this.getUpdateTimerInterval());
+		this.requestReadings();
+		this.requestTimer = setInterval(() => this.requestReadings(), this.getUpdateTimerInterval());
 	},
 
 	stop: function() {
@@ -59,9 +65,9 @@ Module.register(DEYE_MODULE_NAME, {
 		return Math.max(requested, DEYE_MIN_UPDATE_INTERVAL) * 1000;
 	},
 
-	requestBattery: function() {
+	requestReadings: function() {
 		const { host, port, loggerSerial, socRegister, unitId } = this.config;
-		this.sendSocketNotification('DEYE_GET_BATTERY', {
+		this.sendSocketNotification('DEYE_GET_READINGS', {
 			identifier: this.identifier, host, port, loggerSerial, socRegister, unitId,
 		});
 	},
@@ -70,8 +76,9 @@ Module.register(DEYE_MODULE_NAME, {
 		if (payload?.identifier !== this.identifier) {
 			return;
 		}
-		if (notification === 'DEYE_BATTERY') {
+		if (notification === 'DEYE_READINGS') {
 			this.soc = payload.soc;
+			this.voltages = payload.voltages;
 			this.updatedAt = Date.now();
 			this.hasFailed = false;
 			this.updateDom();
@@ -103,7 +110,7 @@ Module.register(DEYE_MODULE_NAME, {
 
 	getDom: function() {
 		const wrapper = document.createElement('div');
-		wrapper.className = 'deye-battery';
+		wrapper.className = 'deye';
 
 		if (this.soc === null) {
 			wrapper.classList.add('is-empty');
@@ -116,6 +123,17 @@ Module.register(DEYE_MODULE_NAME, {
 			wrapper.classList.add('is-stale');
 		}
 
+		wrapper.appendChild(this.getBatteryRow());
+		if (this.config.showVoltage && this.voltages) {
+			wrapper.appendChild(this.getVoltageRow());
+		}
+		return wrapper;
+	},
+
+	getBatteryRow: function() {
+		const row = document.createElement('div');
+		row.className = 'deye-battery';
+
 		const bar = document.createElement('div');
 		bar.className = 'deye-battery-bar';
 		const fill = document.createElement('div');
@@ -127,7 +145,26 @@ Module.register(DEYE_MODULE_NAME, {
 		value.className = 'deye-battery-value';
 		value.textContent = `${this.soc}%`;
 
-		wrapper.append(bar, value);
-		return wrapper;
+		row.append(bar, value);
+		return row;
+	},
+
+	isVoltageNormal: function(voltage) {
+		return voltage >= this.config.minVoltage && voltage <= this.config.maxVoltage;
+	},
+
+	getVoltageRow: function() {
+		const row = document.createElement('div');
+		row.className = 'deye-voltage';
+		for (const voltage of this.voltages) {
+			const value = document.createElement('span');
+			value.className = this.isVoltageNormal(voltage) ? 'deye-phase' : 'deye-phase is-abnormal';
+			value.textContent = Math.round(voltage);
+			row.appendChild(value);
+		}
+		const unit = document.createElement('span');
+		unit.textContent = this.translate('volt');
+		row.appendChild(unit);
+		return row;
 	},
 });
