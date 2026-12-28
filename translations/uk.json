@@ -2,5 +2,11 @@
 	"loading": "Deye…",
 	"no_connection": "Deye: немає зв'язку",
 	"no_host": "Deye: вкажіть host",
-	"volt": "В"
+	"volt": "В",
+	"kilowatt": "{value} кВт",
+	"hours": "{value} год",
+	"minutes": "{value} хв",
+	"grid_off": "Світло зникло",
+	"grid_on": "Світло повернулося",
+	"battery": "Батарея {soc}%"
 }

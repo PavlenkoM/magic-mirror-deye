@@ -3,6 +3,13 @@ const DEYE_MODULE_NAME = 'magic-mirror-deye';
 // Seconds. Loggers are slow, so they should not be polled more often.
 const DEYE_MIN_UPDATE_INTERVAL = 10;
 
+// A grid phase below this voltage (V) is considered dead.
+const DEYE_DEAD_PHASE = 50;
+
+// The remaining time is based on the average of this many last power readings,
+// so that a kettle does not make it jump.
+const DEYE_POWER_SAMPLES = 5;
+
 const DEYE_DEFAULT_COLORS = {
 	normal: '#4cd964',
 	warning: '#ffc107',
@@ -21,6 +28,18 @@ Module.register(DEYE_MODULE_NAME, {
 		// At or below these charge levels (%) the bar turns yellow / red.
 		warningLevel: 50,
 		criticalLevel: 20,
+		// Show the battery power, and the time left while discharging, whenever the
+		// power exceeds idlePower (W).
+		showPower: true,
+		idlePower: 150,
+		// Battery capacity (kWh) and the charge (%) at which the inverter stops
+		// using the battery, for the time left. null: as set in the inverter.
+		batteryCapacity: null,
+		minCharge: null,
+		// Show a message for gridAlertTime seconds when the grid goes off or
+		// comes back. Needs MagicMirror's alert module.
+		gridAlerts: true,
+		gridAlertTime: 15,
 		// Show the grid voltage of every phase under the bar: red outside
 		// minVoltage..maxVoltage (V), yellow within voltageMargin of either
 		// limit, green otherwise.
@@ -42,12 +61,18 @@ Module.register(DEYE_MODULE_NAME, {
 
 	soc: null,
 	voltages: null,
+	power: null,
+	settings: null,
+	dischargeSamples: [],
+	// null until the first reading
+	isGridOn: null,
 	hasFailed: false,
 	updatedAt: 0,
 	requestTimer: null,
 
 	getStyles: function() {
 		return [
+			'font-awesome.css',
 			this.file(`${DEYE_MODULE_NAME}.css`)
 		];
 	},
@@ -90,14 +115,72 @@ Module.register(DEYE_MODULE_NAME, {
 		}
 		if (notification === 'DEYE_READINGS') {
 			this.soc = payload.soc;
+			this.power = payload.power;
 			this.voltages = payload.voltages;
+			this.settings = payload.settings;
 			this.updatedAt = Date.now();
 			this.hasFailed = false;
+			this.dischargeSamples = this.getBatteryState() === 'discharging'
+				? [...this.dischargeSamples, this.power].slice(-DEYE_POWER_SAMPLES)
+				: [];
+			this.checkGrid();
 			this.updateDom();
 		} else if (notification === 'DEYE_ERROR') {
 			this.hasFailed = true;
 			this.updateDom();
 		}
+	},
+
+	// Announces the grid going off or coming back since the previous reading.
+	checkGrid: function() {
+		if (!this.voltages) {
+			return;
+		}
+		const wasOn = this.isGridOn;
+		this.isGridOn = this.voltages.some(voltage => voltage >= DEYE_DEAD_PHASE);
+		if (!this.config.gridAlerts || wasOn === null || wasOn === this.isGridOn) {
+			return;
+		}
+		this.sendNotification('SHOW_ALERT', {
+			type: 'notification',
+			// The alert module dims titles; this one matters.
+			title: `<span class="bright">${this.translate(this.isGridOn ? 'grid_on' : 'grid_off')}</span>`,
+			message: this.translate('battery', { soc: this.soc }),
+			timer: this.config.gridAlertTime * 1000,
+		});
+	},
+
+	// 'charging', 'discharging', or 'idle' (also when unknown).
+	getBatteryState: function() {
+		if (this.power === null || Math.abs(this.power) <= this.config.idlePower) {
+			return 'idle';
+		}
+		return this.power > 0 ? 'discharging' : 'charging';
+	},
+
+	// Hours until the inverter stops using the battery at the recent average
+	// power; null if not discharging or the capacity is unknown.
+	getHoursLeft: function() {
+		const capacity = this.config.batteryCapacity ?? this.settings?.capacity;
+		const minCharge = this.config.minCharge ?? this.settings?.minCharge ?? 0;
+		if (!capacity || !this.dischargeSamples.length) {
+			return null;
+		}
+		const power = this.dischargeSamples.reduce((sum, sample) => sum + sample, 0) / this.dischargeSamples.length;
+		return Math.max(this.soc - minCharge, 0) / 100 * capacity * 1000 / power;
+	},
+
+	formatNumber: function(value, digits) {
+		return new Intl.NumberFormat(config.language, {
+			minimumFractionDigits: digits, maximumFractionDigits: digits,
+		}).format(value);
+	},
+
+	formatHours: function(hours) {
+		if (hours < 1) {
+			return this.translate('minutes', { value: Math.round(hours * 60) });
+		}
+		return this.translate('hours', { value: this.formatNumber(hours, hours < 9.95 ? 1 : 0) });
 	},
 
 	isStale: function(now = Date.now()) {
@@ -139,6 +222,9 @@ Module.register(DEYE_MODULE_NAME, {
 		}
 
 		wrapper.appendChild(this.getBatteryRow());
+		if (this.config.showPower && this.getBatteryState() !== 'idle') {
+			wrapper.appendChild(this.getPowerRow());
+		}
 		if (this.config.showVoltage && this.voltages) {
 			wrapper.appendChild(this.getVoltageRow());
 		}
@@ -161,6 +247,26 @@ Module.register(DEYE_MODULE_NAME, {
 		value.textContent = `${this.soc}%`;
 
 		row.append(bar, value);
+		return row;
+	},
+
+	getPowerRow: function() {
+		const isCharging = this.getBatteryState() === 'charging';
+		const row = document.createElement('div');
+		row.className = 'deye-power';
+
+		const power = document.createElement('span');
+		const arrow = document.createElement('i');
+		arrow.className = `deye-arrow fas ${isCharging ? 'fa-arrow-up is-normal' : 'fa-arrow-down is-warning'}`;
+		power.append(arrow, this.translate('kilowatt', { value: this.formatNumber(Math.abs(this.power) / 1000, 1) }));
+		row.appendChild(power);
+
+		const hoursLeft = this.getHoursLeft();
+		if (hoursLeft !== null) {
+			const time = document.createElement('span');
+			time.textContent = this.formatHours(hoursLeft);
+			row.appendChild(time);
+		}
 		return row;
 	},
 

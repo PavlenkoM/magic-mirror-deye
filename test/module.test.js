@@ -5,12 +5,16 @@ const assert = require('node:assert/strict');
 const loadModule = require('../test-support/load-module');
 
 const definition = loadModule();
+global.config = { language: 'en' };
 
 function makeInstance(config = {}) {
 	return Object.assign(Object.create(definition), {
 		identifier: 'module_1',
 		config: { ...definition.defaults, ...config },
 		updateDom() {},
+		notifications: [],
+		sendNotification(...args) { this.notifications.push(args); },
+		translate: (key, values = {}) => [key, ...Object.values(values)].join(' '),
 	});
 }
 
@@ -52,4 +56,66 @@ test('the voltage colour follows the distance to the limits', () => {
 	assert.deepEqual([0, 206.9, 207, 217.9, 218, 230, 242, 242.1, 253, 253.1].map(v => instance.getVoltageLevel(v)), [
 		'critical', 'critical', 'warning', 'warning', 'normal', 'normal', 'normal', 'warning', 'warning', 'critical',
 	]);
+});
+
+function receive(instance, readings) {
+	instance.socketNotificationReceived('DEYE_READINGS', {
+		identifier: 'module_1', soc: 60, power: 0, voltages: [230, 230, 230],
+		settings: { capacity: 16, minCharge: 10 }, ...readings,
+	});
+}
+
+test('the battery is idle up to idlePower in both directions', () => {
+	const stateAt = power => Object.assign(makeInstance(), { power }).getBatteryState();
+	assert.deepEqual([null, 0, 150, -150, 151, -151].map(stateAt),
+		['idle', 'idle', 'idle', 'idle', 'discharging', 'charging']);
+});
+
+test('the time left counts down to the minimum charge at the average power', () => {
+	const instance = makeInstance();
+	receive(instance, { power: 1000 });
+	assert.equal(instance.getHoursLeft(), 8); // 50% of 16 kWh at 1 kW
+	receive(instance, { power: 3000 });
+	assert.equal(instance.getHoursLeft(), 4);
+	receive(instance, { power: -2000 });
+	assert.equal(instance.getHoursLeft(), null);
+	receive(instance, { power: 1000, soc: 5 });
+	assert.equal(instance.getHoursLeft(), 0);
+});
+
+test('configured capacity and minimum charge win over the inverter', () => {
+	const instance = makeInstance({ batteryCapacity: 10, minCharge: 0 });
+	receive(instance, { power: 1000 });
+	assert.equal(instance.getHoursLeft(), 6);
+});
+
+test('without a known capacity there is no time left', () => {
+	const instance = makeInstance();
+	receive(instance, { power: 1000, settings: { capacity: null, minCharge: 10 } });
+	assert.equal(instance.getHoursLeft(), null);
+});
+
+test('time is shown in minutes, tenths of an hour, then whole hours', () => {
+	const instance = makeInstance();
+	assert.deepEqual([0.5, 3.52, 9.97, 11.4].map(hours => instance.formatHours(hours)), ['minutes 30', 'hours 3.5', 'hours 10', 'hours 11']);
+});
+
+test('only a change of the grid state is announced', () => {
+	const instance = makeInstance();
+	const titles = () => instance.notifications.map(([, { title }]) => title);
+	receive(instance, { voltages: [0, 0, 0] }); // already off at start
+	assert.deepEqual(titles(), []);
+	receive(instance, {});
+	receive(instance, { voltages: [230, 0, 0] }); // one phase is still alive
+	receive(instance, { voltages: [0, 3, 0] });
+	receive(instance, { voltages: [0, 0, 0] });
+	assert.deepEqual(titles(), ['grid_on', 'grid_off'].map(key => `<span class="bright">${key}</span>`));
+	assert.equal(instance.notifications[1][1].message, 'battery 60');
+});
+
+test('grid alerts can be turned off', () => {
+	const instance = makeInstance({ gridAlerts: false });
+	receive(instance, {});
+	receive(instance, { voltages: [0, 0, 0] });
+	assert.deepEqual(instance.notifications, []);
 });

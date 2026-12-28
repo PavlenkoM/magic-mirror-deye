@@ -49,11 +49,25 @@
   font-size: 1.5em;
 }
 
+.magic-mirror-deye .deye-power,
 .magic-mirror-deye .deye-voltage {
   display: flex;
   justify-content: space-between;
   margin-top: 0.27em;
   font-size: 1.1em;
+}
+
+.magic-mirror-deye .deye-power {
+  gap: 0.5em;
+  color: var(--color-text-bright);
+  font-size: 1em;
+  white-space: nowrap;
+}
+
+.magic-mirror-deye .deye-arrow {
+  margin-right: 0.25em;
+  color: var(--deye-color);
+  font-size: 0.8em;
 }
 
 .magic-mirror-deye .deye-phase {

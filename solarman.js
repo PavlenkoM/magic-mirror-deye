@@ -16,13 +16,26 @@ const RESPONSE_PREFIX_LENGTH = 14; // the same in a response payload
 const MODBUS_READ = 0x03;
 
 const DEVICE_TYPE_REGISTER = 0;
-const THREE_PHASE = { soc: 588, voltage: 598, phases: 3 };
-// Device type (register 0) -> where its readings are: the battery charge (%)
-// and the first of the consecutive grid phase voltages (0.1 V).
+// 16 LiFePO4 cells, what "low-voltage" Deye inverters are used with.
+const LOW_VOLTAGE_BATTERY = 51.2;
+
+const THREE_PHASE = { soc: 588, power: 590, voltage: 598, phases: 3, capacity: 102, minCharge: 115 };
+// Device type (register 0) -> where its readings and settings are:
+// - soc: battery charge, %
+// - power: battery power in powerUnit watts, signed, negative while charging
+// - voltage: the first of the consecutive grid phase voltages, 0.1 V
+// - capacity: battery capacity, Ah
+// - minCharge: the charge at which the inverter shuts the battery down, %
 const REGISTERS_BY_DEVICE_TYPE = {
-	0x0003: { soc: 184, voltage: 150, phases: 1 }, // single-phase hybrid
-	0x0005: THREE_PHASE, // three-phase low-voltage hybrid
-	0x0006: THREE_PHASE, // three-phase high-voltage hybrid
+	// single-phase hybrid
+	0x0003: {
+		soc: 184, power: 190, powerUnit: 1, voltage: 150, phases: 1,
+		capacity: 204, minCharge: 217, batteryVoltage: LOW_VOLTAGE_BATTERY,
+	},
+	// three-phase low-voltage hybrid
+	0x0005: { ...THREE_PHASE, powerUnit: 1, batteryVoltage: LOW_VOLTAGE_BATTERY },
+	// three-phase high-voltage hybrid; its battery voltage varies
+	0x0006: { ...THREE_PHASE, powerUnit: 10, batteryVoltage: null },
 };
 
 function crc16(bytes) {
@@ -162,10 +175,26 @@ function connect(host, port, timeout) {
 	});
 }
 
-// Resolves to { soc, voltages, serial, deviceType }; voltages (V, one per phase)
-// is null if the inverter type is unknown. Pass serial and deviceType back on
-// the next call to skip detecting them again.
-async function readInverter({ host, port, serial, unitId, deviceType, socRegister, timeout }) {
+// The battery settings stored in the inverter, null where unknown: capacity in
+// kWh and minCharge in %.
+async function readSettings(read, registers) {
+	const [ampHours] = await read(registers.capacity, 1);
+	const [minCharge] = await read(registers.minCharge, 1);
+	return {
+		capacity: ampHours && registers.batteryVoltage ? ampHours * registers.batteryVoltage / 1000 : null,
+		minCharge: minCharge <= 100 ? minCharge : null,
+	};
+}
+
+// Resolves to:
+// - soc: battery charge, %
+// - power: battery power, W, negative while charging
+// - voltages: V, one per grid phase
+// - settings: see readSettings
+// - serial, deviceType
+// power, voltages and settings are null if the inverter type is unknown. Pass
+// serial, deviceType and settings back on the next call to skip reading them again.
+async function readInverter({ host, port, serial, unitId, deviceType, settings, socRegister, timeout }) {
 	const socket = await connect(host, port, timeout);
 	let sequence = 0;
 	const request = (register, withSerial, count = 1) => exchange(socket, buildReadRequest({
@@ -191,10 +220,14 @@ async function readInverter({ host, port, serial, unitId, deviceType, socRegiste
 		if (soc > 100) {
 			throw new Error(`Register ${chargeRegister} holds ${soc}, which is not a battery charge`);
 		}
-		const voltages = registers
-			? (await read(registers.voltage, registers.phases)).map(value => value / 10)
-			: null;
-		return { soc, voltages, serial, deviceType };
+		if (!registers) {
+			return { soc, power: null, voltages: null, settings: null, serial, deviceType };
+		}
+		const [rawPower] = await read(registers.power, 1);
+		const power = (rawPower << 16 >> 16) * registers.powerUnit; // sign-extended
+		const voltages = (await read(registers.voltage, registers.phases)).map(value => value / 10);
+		settings ??= await readSettings(read, registers);
+		return { soc, power, voltages, settings, serial, deviceType };
 	} finally {
 		socket.destroy();
 	}

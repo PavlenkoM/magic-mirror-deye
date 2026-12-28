@@ -14,11 +14,15 @@ if (!host) {
 }
 
 readInverter({ host, port: Number(port), unitId: Number(unitId), timeout: 8000 }).then(
-	({ soc, voltages, serial, deviceType }) => {
+	({ soc, power, voltages, settings, serial, deviceType }) => {
+		const orUnknown = (value, text) => (value === null || value === undefined ? 'unknown for this inverter type' : text);
 		console.log(`Logger serial:  ${serial}`);
 		console.log(`Inverter type:  ${deviceType}`);
 		console.log(`Battery charge: ${soc}%`);
-		console.log(`Grid voltage:   ${voltages ? `${voltages.join(' / ')} V` : 'unknown for this inverter type'}`);
+		console.log(`Battery power:  ${orUnknown(power, `${Math.abs(power)} W ${power < 0 ? 'charging' : 'discharging'}`)}`);
+		console.log(`Capacity:       ${orUnknown(settings?.capacity, `${settings?.capacity?.toFixed(1)} kWh`)}`);
+		console.log(`Minimum charge: ${orUnknown(settings?.minCharge, `${settings?.minCharge}%`)}`);
+		console.log(`Grid voltage:   ${orUnknown(voltages, `${voltages?.join(' / ')} V`)}`);
 	},
 	error => {
 		console.error(`Failed: ${error.message}`);
