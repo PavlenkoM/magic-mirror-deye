@@ -85,6 +85,8 @@ While the battery is charging or discharging, a row with an arrow and the power 
 
 ### Grid messages
 
+<img width="228" alt="The message: Power is out, Battery 87%" src="docs/grid-alert.png">
+
 | Option | Default | Description |
 | --- | --- | --- |
 | `gridAlerts` | `true` | Show a message when all phases go off, and when the grid is back |
