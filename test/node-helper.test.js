@@ -1,0 +1,69 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const definition = require('../test-support/load-node-helper')();
+
+function makeHelper(readInverter) {
+	const helper = Object.assign(Object.create(definition), {
+		readInverter,
+		sent: [],
+		sendSocketNotification(...args) { this.sent.push(args); },
+	});
+	helper.start();
+	return helper;
+}
+
+const payload = { identifier: 'm1', host: '10.0.0.5', port: 8899, unitId: 1 };
+const result = { soc: 80, voltages: [230], serial: 7, deviceType: 3 };
+
+test('only addresses from config.js are read', async t => {
+	global.config = { modules: [{ module: 'clock' }, { module: 'magic-mirror-deye', config: { host: '10.0.0.5' } }] };
+	t.after(() => delete global.config);
+	const hosts = [];
+	const helper = makeHelper(async ({ host }) => { hosts.push(host); return result; });
+
+	await helper.socketNotificationReceived('DEYE_GET_READINGS', { ...payload, host: '10.0.0.6' });
+	await helper.socketNotificationReceived('DEYE_GET_READINGS', { ...payload, port: 22 });
+	await helper.socketNotificationReceived('DEYE_GET_READINGS', payload);
+
+	assert.deepEqual(hosts, ['10.0.0.5']);
+	assert.deepEqual(helper.sent, [
+		['DEYE_ERROR', { identifier: 'm1' }],
+		['DEYE_ERROR', { identifier: 'm1' }],
+		['DEYE_READINGS', { identifier: 'm1', soc: 80, voltages: [230] }],
+	]);
+});
+
+test('detected values are reused, and forgotten after a failure', async () => {
+	const seen = [];
+	let fail = false;
+	const helper = makeHelper(async ({ serial }) => {
+		seen.push(serial);
+		if (fail) {
+			throw new Error('offline');
+		}
+		return result;
+	});
+	await helper.getReadings(payload);
+	fail = true;
+	await assert.rejects(helper.getReadings(payload));
+	fail = false;
+	await helper.getReadings(payload);
+	assert.deepEqual(seen, [undefined, 7, undefined]);
+});
+
+test('two inverters behind one logger are read separately, one at a time', async () => {
+	let active = 0;
+	let calls = 0;
+	const helper = makeHelper(async ({ unitId }) => {
+		calls++;
+		assert.equal(++active, 1);
+		await new Promise(resolve => setTimeout(resolve, 5));
+		active--;
+		return { ...result, soc: unitId * 10 };
+	});
+	const readings = await Promise.all([1, 2, 1].map(unitId => helper.getReadings({ ...payload, unitId })));
+	assert.deepEqual(readings.map(({ soc }) => soc), [10, 20, 10]);
+	assert.equal(calls, 2);
+});

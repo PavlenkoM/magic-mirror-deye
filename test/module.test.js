@@ -31,8 +31,14 @@ test('a failure keeps the last charge, which goes stale with time', () => {
 	instance.socketNotificationReceived('DEYE_READINGS', { identifier: 'module_1', soc: 80 });
 	instance.socketNotificationReceived('DEYE_ERROR', { identifier: 'module_1' });
 	assert.equal(instance.soc, 80);
-	assert.equal(instance.isStale(instance.updatedAt + 60000), false);
-	assert.equal(instance.isStale(instance.updatedAt + 6 * 60000), true);
+	assert.equal(instance.isStale(instance.updatedAt + 5 * 60000), false);
+	assert.equal(instance.isStale(instance.updatedAt + 7 * 60000), true);
+});
+
+test('a long update interval alone does not make the data stale', () => {
+	const instance = Object.assign(makeInstance({ updateInterval: 1800 }), { updatedAt: 0 });
+	assert.equal(instance.isStale(30 * 60000), false);
+	assert.equal(instance.isStale(36 * 60000), true);
 });
 
 test('answers for another instance are ignored', () => {

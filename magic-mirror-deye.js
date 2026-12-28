@@ -3,6 +3,12 @@ const DEYE_MODULE_NAME = 'magic-mirror-deye';
 // Seconds. Loggers are slow, so they should not be polled more often.
 const DEYE_MIN_UPDATE_INTERVAL = 10;
 
+const DEYE_DEFAULT_COLORS = {
+	normal: '#4cd964',
+	warning: '#ffc107',
+	critical: '#ff5a4f',
+};
+
 Module.register(DEYE_MODULE_NAME, {
 	requiresVersion: "2.19.0",
 
@@ -22,8 +28,12 @@ Module.register(DEYE_MODULE_NAME, {
 		minVoltage: 207,
 		maxVoltage: 253,
 		voltageMargin: 11,
-		// Minutes without fresh data after which the module is dimmed. 0 turns it off.
+		// Minutes an update may be overdue before the module is dimmed. 0 turns it off.
 		staleAfter: 5,
+		// Size of the module: 1.5 is one and a half times larger.
+		scale: 1,
+		// Any of { normal, warning, critical }, as CSS colours.
+		colors: {},
 		// Detected automatically; set them only if the detection fails.
 		loggerSerial: null,
 		socRegister: null,
@@ -92,7 +102,7 @@ Module.register(DEYE_MODULE_NAME, {
 
 	isStale: function(now = Date.now()) {
 		const staleAfter = Number(this.config.staleAfter) || 0;
-		return staleAfter > 0 && now - this.updatedAt > staleAfter * 60 * 1000;
+		return staleAfter > 0 && now - this.updatedAt > this.getUpdateTimerInterval() + staleAfter * 60 * 1000;
 	},
 
 	getLevel: function() {
@@ -113,6 +123,10 @@ Module.register(DEYE_MODULE_NAME, {
 	getDom: function() {
 		const wrapper = document.createElement('div');
 		wrapper.className = 'deye';
+		wrapper.style.setProperty('--deye-scale', Number(this.config.scale) || 1);
+		for (const [level, color] of Object.entries({ ...DEYE_DEFAULT_COLORS, ...this.config.colors })) {
+			wrapper.style.setProperty(`--deye-${level}`, color);
+		}
 
 		if (this.soc === null) {
 			wrapper.classList.add('is-empty');
@@ -120,7 +134,6 @@ Module.register(DEYE_MODULE_NAME, {
 			return wrapper;
 		}
 
-		wrapper.classList.add(`is-${this.getLevel()}`);
 		if (this.isStale()) {
 			wrapper.classList.add('is-stale');
 		}
@@ -134,7 +147,7 @@ Module.register(DEYE_MODULE_NAME, {
 
 	getBatteryRow: function() {
 		const row = document.createElement('div');
-		row.className = 'deye-battery';
+		row.className = `deye-battery is-${this.getLevel()}`;
 
 		const bar = document.createElement('div');
 		bar.className = 'deye-battery-bar';

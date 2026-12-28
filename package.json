@@ -1,0 +1,15 @@
+{
+	"name": "magic-mirror-deye",
+	"version": "1.0.0",
+	"description": "MagicMirror² module showing the battery charge and grid voltage of a Deye hybrid inverter over the local network",
+	"keywords": ["MagicMirror", "MagicMirror-Module", "Deye", "Solarman", "inverter", "battery"],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/PavlenkoM/magic-mirror-deye.git"
+	},
+	"license": "MIT",
+	"private": true,
+	"scripts": {
+		"test": "node --test"
+	}
+}
