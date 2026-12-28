@@ -1,0 +1,42 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const loadModule = require('../test-support/load-module');
+
+const definition = loadModule();
+
+function makeInstance(config = {}) {
+	return Object.assign(Object.create(definition), {
+		identifier: 'module_1',
+		config: { ...definition.defaults, ...config },
+		updateDom() {},
+	});
+}
+
+test('reads once a minute by default, never more often than every 10 seconds', () => {
+	assert.equal(makeInstance().getUpdateTimerInterval(), 60000);
+	assert.equal(makeInstance({ updateInterval: 300 }).getUpdateTimerInterval(), 300000);
+	assert.equal(makeInstance({ updateInterval: 1 }).getUpdateTimerInterval(), 10000);
+});
+
+test('the colour level follows the charge', () => {
+	const levelAt = soc => Object.assign(makeInstance(), { soc }).getLevel();
+	assert.deepEqual([100, 51, 50, 21, 20, 0].map(levelAt),
+		['normal', 'normal', 'warning', 'warning', 'critical', 'critical']);
+});
+
+test('a failure keeps the last charge, which goes stale with time', () => {
+	const instance = makeInstance();
+	instance.socketNotificationReceived('DEYE_BATTERY', { identifier: 'module_1', soc: 80 });
+	instance.socketNotificationReceived('DEYE_ERROR', { identifier: 'module_1' });
+	assert.equal(instance.soc, 80);
+	assert.equal(instance.isStale(instance.updatedAt + 60000), false);
+	assert.equal(instance.isStale(instance.updatedAt + 6 * 60000), true);
+});
+
+test('answers for another instance are ignored', () => {
+	const instance = makeInstance();
+	instance.socketNotificationReceived('DEYE_BATTERY', { identifier: 'module_2', soc: 80 });
+	assert.equal(instance.soc, null);
+});
