@@ -14,10 +14,10 @@ function makeHelper(readInverter) {
 	return helper;
 }
 
-const payload = { identifier: 'm1', host: '10.0.0.5', port: 8899, unitId: 1 };
+const payload = { identifier: 'm1', host: '10.0.0.5', port: 8899, unitId: 1, loggerSerial: null, socRegister: null };
 const result = { soc: 80, voltages: [230], serial: 7, deviceType: 3 };
 
-test('only addresses from config.js are read', async t => {
+test('only the connection options from config.js are accepted', async t => {
 	global.config = { modules: [{ module: 'clock' }, { module: 'magic-mirror-deye', config: { host: '10.0.0.5' } }] };
 	t.after(() => delete global.config);
 	const hosts = [];
@@ -25,10 +25,12 @@ test('only addresses from config.js are read', async t => {
 
 	await helper.socketNotificationReceived('DEYE_GET_READINGS', { ...payload, host: '10.0.0.6' });
 	await helper.socketNotificationReceived('DEYE_GET_READINGS', { ...payload, port: 22 });
+	await helper.socketNotificationReceived('DEYE_GET_READINGS', { ...payload, unitId: 2 });
 	await helper.socketNotificationReceived('DEYE_GET_READINGS', payload);
 
 	assert.deepEqual(hosts, ['10.0.0.5']);
 	assert.deepEqual(helper.sent, [
+		['DEYE_ERROR', { identifier: 'm1' }],
 		['DEYE_ERROR', { identifier: 'm1' }],
 		['DEYE_ERROR', { identifier: 'm1' }],
 		['DEYE_READINGS', { identifier: 'm1', soc: 80, voltages: [230] }],
@@ -66,4 +68,12 @@ test('two inverters behind one logger are read separately, one at a time', async
 	const readings = await Promise.all([1, 2, 1].map(unitId => helper.getReadings({ ...payload, unitId })));
 	assert.deepEqual(readings.map(({ soc }) => soc), [10, 20, 10]);
 	assert.equal(calls, 2);
+});
+
+test('the module and the helper agree on the connection defaults', t => {
+	const { defaults } = require('../test-support/load-module')();
+	const { port, unitId, loggerSerial, socRegister } = defaults;
+	global.config = { modules: [{ module: 'magic-mirror-deye', config: { host: '10.0.0.5' } }] };
+	t.after(() => delete global.config);
+	assert.equal(definition.isConfigured({ host: '10.0.0.5', port, unitId, loggerSerial, socRegister }), true);
 });

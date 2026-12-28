@@ -141,7 +141,7 @@ MagicMirror's server side connects to the logger and sends Modbus "read holding 
 | File | Purpose |
 | --- | --- |
 | `magic-mirror-deye.js`, `.css` | What the mirror shows |
-| `node_helper.js` | Reads the inverter on request, only at addresses from `config.js` |
+| `node_helper.js` | Reads the inverter on request, only with the connection options from `config.js` |
 | `solarman.js` | The protocol and the register map |
 | `check.js` | Connection check from the command line |
 

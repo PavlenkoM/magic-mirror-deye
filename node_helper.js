@@ -9,7 +9,8 @@ const Log = require("logger");
 const { readInverter } = require("./solarman");
 
 const MODULE_NAME = "magic-mirror-deye";
-const DEFAULT_PORT = 8899;
+// Connection options and their defaults; keep in step with magic-mirror-deye.js.
+const CONNECTION_DEFAULTS = { host: null, port: 8899, unitId: 1, loggerSerial: null, socRegister: null };
 const TIMEOUT = 8 * 1000;
 
 module.exports = NodeHelper.create({
@@ -33,8 +34,8 @@ module.exports = NodeHelper.create({
 		}
 		const { identifier, host, port } = payload;
 		try {
-			if (!this.isConfigured(host, port)) {
-				throw new Error('this address is not in config.js');
+			if (!this.isConfigured(payload)) {
+				throw new Error('these connection options are not in config.js');
 			}
 			const { soc, voltages } = await this.getReadings(payload);
 			this.sendSocketNotification('DEYE_READINGS', { identifier, soc, voltages });
@@ -44,12 +45,15 @@ module.exports = NodeHelper.create({
 		}
 	},
 
-	// The browser names the address to connect to, so only accept those from
-	// config.js: otherwise any page client could probe the local network.
-	isConfigured: function(host, port) {
-		return (global.config?.modules || []).some(({ module, config }) => module === MODULE_NAME
-			&& config?.host === host
-			&& (config.port ?? DEFAULT_PORT) === port);
+	// The browser names what to connect to, so only accept the exact options of a
+	// module in config.js: otherwise any page client could probe the local
+	// network or flood the logger with made-up variants.
+	isConfigured: function(payload) {
+		return (global.config?.modules || []).some(({ module, config }) => {
+			const expected = { ...CONNECTION_DEFAULTS, ...config };
+			return module === MODULE_NAME
+				&& Object.keys(CONNECTION_DEFAULTS).every(option => payload[option] === expected[option]);
+		});
 	},
 
 	getReadings: function({ host, port, loggerSerial, unitId, socRegister }) {
